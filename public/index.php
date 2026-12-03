@@ -12,16 +12,39 @@ KEY;
 $DEVICE_KEY = <<<'KEY'
 change-me-too
 KEY;
+// Who gets the "We're coming!" text. One person per line, as Name: phone number
+$HOST_PHONES = <<<'PHONES'
+Mike: your-number
+Your wife: her-number
+PHONES;
 // =========================================================================
 $ADMIN_PASSWORD = trim($ADMIN_PASSWORD);
 $ANTHROPIC_API_KEY = trim($ANTHROPIC_API_KEY);
 $DEVICE_KEY = trim($DEVICE_KEY);
 
+// Turns the phone lines above into [{ name, phone }], skipping lines without a real number.
+function hostPhones() {
+    global $HOST_PHONES;
+    $hosts = [];
+    foreach (preg_split('/\R/', $HOST_PHONES) as $line) {
+        $parts = explode(':', $line, 2);
+        if (count($parts) !== 2) continue;
+        $name = trim($parts[0]);
+        $phone = preg_replace('/[^0-9+]/', '', $parts[1]);
+        $digits = preg_replace('/\D/', '', $phone);
+        if ($name === '' || strlen($digits) < 10) continue;
+        if ($phone[0] !== '+') $phone = strlen($digits) === 10 ? '+1' . $digits : '+' . $digits;
+        $hosts[] = ['name' => $name, 'phone' => $phone];
+    }
+    return $hosts;
+}
+
 // The rest of this file is the page itself. Requests to ?api are the API:
-//   GET  ?api                                    -> { ready, updatedAt }
+//   GET  ?api                                    -> { ready, updatedAt, canText }
 //   POST ?api  { password, action: "login" }     -> check admin password
 //   POST ?api  { password, ready: true|false }   -> set status
 //   GET  ?api=fridge                             -> fridge contents
+//   GET  ?api=hosts                              -> names and numbers for the "We're coming!" text
 //   POST ?api  { password, action: "fridge-save", items, catalog } -> save fridge by hand
 //   POST ?api=fridge-photo  (multipart: photo, and password or key) -> count drinks in a photo
 
@@ -248,8 +271,12 @@ if (isset($_GET['api'])) {
         respond(200, loadFridge($fridgeFile));
     }
 
+    if ($method === 'GET' && $route === 'hosts') {
+        respond(200, ['hosts' => hostPhones()]);
+    }
+
     if ($method === 'GET') {
-        respond(200, loadStatus($dataFile));
+        respond(200, loadStatus($dataFile) + ['canText' => count(hostPhones()) > 0]);
     }
 
     if ($method !== 'POST') {
@@ -492,9 +519,15 @@ if (isset($_GET['api'])) {
     .switch input:checked + .track { background: rgba(255,255,255,0.35); }
     .switch input:checked + .track::after { transform: translateX(28px); }
 
-    /* Fridge button and panel */
-    .fridge-open {
+    /* Buttons under the status, and the panels they open */
+    .actions {
       margin-top: 2.2em;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+    .pill {
       font: inherit;
       font-size: 1rem;
       font-weight: 600;
@@ -508,7 +541,8 @@ if (isset($_GET['api'])) {
       cursor: pointer;
       transition: background 0.2s;
     }
-    .fridge-open:hover { background: rgba(255,255,255,0.24); }
+    .pill:hover { background: rgba(255,255,255,0.24); }
+    .pill[hidden] { display: none; }
 
     dialog.fridge {
       margin: auto;
@@ -666,6 +700,58 @@ if (isset($_GET['api'])) {
     .editor textarea { width: 100%; min-height: 110px; resize: vertical; line-height: 1.4; }
     .editor small { display: block; font-size: 0.8rem; opacity: 0.7; margin-top: 6px; line-height: 1.4; }
     .editor .btn-row { margin-top: 14px; }
+
+    /* "We're coming!" form */
+    .coming-form { display: grid; gap: 18px; }
+    .coming-form fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
+    .field-label, .coming-form legend {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      padding: 0;
+    }
+    .coming-form input[type=text] {
+      width: 100%;
+      font: inherit;
+      font-size: 1rem;
+      color: #fff;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(0,0,0,0.25);
+    }
+    .coming-form input[type=text]::placeholder { color: rgba(255,255,255,0.5); }
+    .stepper { display: flex; align-items: center; gap: 14px; }
+    .stepper .icon-btn { width: 44px; height: 44px; font-size: 1.3rem; border-radius: 12px; }
+    .stepper output { font-size: 1.6rem; font-weight: 800; min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+    .stepper span { opacity: 0.75; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chips label { cursor: pointer; }
+    .chips input { position: absolute; opacity: 0; pointer-events: none; }
+    .chips span {
+      display: inline-block;
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.35);
+      background: rgba(255,255,255,0.08);
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .chips input:checked + span { background: #fff; color: #1b2a4a; border-color: #fff; }
+    .chips input:focus-visible + span { outline: 3px solid rgba(255,255,255,0.8); outline-offset: 2px; }
+    .preview {
+      font-size: 0.9rem;
+      line-height: 1.45;
+      padding: 12px 14px;
+      border-radius: 14px 14px 14px 4px;
+      background: rgba(255,255,255,0.12);
+    }
+    .preview-label { font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.65; margin-bottom: 6px; }
+    .send-btn { width: 100%; justify-content: center; font-size: 1rem; padding: 14px; }
+    .coming-small { font-size: 0.85rem; opacity: 0.8; line-height: 1.45; }
+    .coming-small a { color: #fff; font-weight: 600; }
+    .coming-warn { font-size: 0.85rem; color: #ffe0a0; line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -681,8 +767,64 @@ if (isset($_GET['api'])) {
   <main>
     <div class="label">Hot Tub</div>
     <h1 id="status">&nbsp;</h1>
-    <button class="fridge-open" id="fridge-open" type="button">&#129380; What's in the fridge?</button>
+    <div class="actions">
+      <button class="pill" id="coming-open" type="button" hidden>&#128075; We're coming!</button>
+      <button class="pill" id="fridge-open" type="button">&#129380; What's in the fridge?</button>
+    </div>
   </main>
+
+  <!-- Same panel look as the fridge list -->
+  <dialog class="fridge" id="coming" aria-labelledby="coming-title">
+    <div class="fridge-head">
+      <h2 id="coming-title">Heading over?</h2>
+      <button class="fridge-close" id="coming-close" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="fridge-when" id="coming-sub">Let us know who's coming and when. This opens a text on your phone.</div>
+    <div class="fridge-body">
+      <form class="coming-form" id="coming-form">
+        <p class="coming-warn" id="coming-warn" hidden>Heads up: the hot tub says Not Ready right now. You can still ask!</p>
+
+        <div>
+          <label class="field-label" for="coming-name">Your name</label>
+          <input type="text" id="coming-name" autocomplete="given-name" placeholder="So we know who's texting" maxlength="40">
+        </div>
+
+        <fieldset>
+          <legend>How many people?</legend>
+          <div class="stepper">
+            <button class="icon-btn" type="button" id="people-minus" aria-label="Fewer people">&minus;</button>
+            <output id="people" aria-live="polite">2</output>
+            <button class="icon-btn" type="button" id="people-plus" aria-label="More people">+</button>
+            <span id="people-word">people</span>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>When will you get here?</legend>
+          <div class="chips" id="when">
+            <label><input type="radio" name="when" value="15"><span>15 min</span></label>
+            <label><input type="radio" name="when" value="30" checked><span>30 min</span></label>
+            <label><input type="radio" name="when" value="60"><span>1 hour</span></label>
+            <label><input type="radio" name="when" value="120"><span>2 hours</span></label>
+          </div>
+        </fieldset>
+
+        <div>
+          <label class="field-label" for="coming-note">Anything else? (optional)</label>
+          <input type="text" id="coming-note" placeholder="e.g. bringing snacks" maxlength="120">
+        </div>
+
+        <div>
+          <div class="preview-label">Your text will say</div>
+          <p class="preview" id="coming-preview"></p>
+        </div>
+
+        <button class="btn primary send-btn" type="submit" id="coming-send">Open text message</button>
+        <p class="coming-small" id="coming-desktop" hidden>This opens your phone's Messages app, so open this page on your phone.</p>
+        <p class="coming-small" id="coming-alt" hidden></p>
+      </form>
+    </div>
+  </dialog>
 
   <dialog class="fridge" id="fridge" aria-labelledby="fridge-title">
     <div class="fridge-head">
@@ -750,7 +892,10 @@ if (isset($_GET['api'])) {
       try { pw ? localStorage.setItem(KEY, pw) : localStorage.removeItem(KEY); } catch {}
     }
 
+    let isReady = false;
+
     function render(ready) {
+      isReady = ready;
       statusEl.textContent = ready ? "Ready" : "Not Ready";
       document.body.classList.toggle("ready", ready);
       toggle.checked = ready;
@@ -759,7 +904,9 @@ if (isset($_GET['api'])) {
     async function refresh() {
       try {
         const res = await fetch("?api", { cache: "no-store" });
-        render((await res.json()).ready);
+        const data = await res.json();
+        render(data.ready);
+        document.getElementById("coming-open").hidden = !data.canText;
       } catch {}
     }
 
@@ -1055,6 +1202,113 @@ if (isset($_GET['api'])) {
       renderFridge(await res.json());
       fridgeDialog.classList.remove("editing");
       showMessage("Saved.");
+    });
+
+    // ---------- "We're coming!" text ----------
+    const comingDialog = document.getElementById("coming");
+    const nameInput = document.getElementById("coming-name");
+    const noteInput = document.getElementById("coming-note");
+    const peopleEl = document.getElementById("people");
+    const previewEl = document.getElementById("coming-preview");
+    const altEl = document.getElementById("coming-alt");
+    const NAME_KEY = "hottub-guest-name";
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isPhone = isIOS || /Android/i.test(navigator.userAgent);
+    let hosts = [];
+    let people = 2;
+
+    async function loadHosts() {
+      try {
+        const res = await fetch("?api=hosts", { cache: "no-store" });
+        hosts = (await res.json()).hosts || [];
+      } catch {
+        hosts = [];
+      }
+    }
+
+    function arrivalText() {
+      const minutes = +document.querySelector('input[name="when"]:checked').value;
+      const at = new Date(Date.now() + minutes * 60000);
+      at.setMinutes(Math.round(at.getMinutes() / 5) * 5, 0, 0);
+      const clock = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      const span = minutes < 60 ? minutes + " minutes" : minutes === 60 ? "an hour" : minutes / 60 + " hours";
+      return "in about " + span + " (around " + clock + ")";
+    }
+
+    function message() {
+      const name = nameInput.value.trim();
+      const who = people === 1 ? "I'm" : people + " of us are";
+      let text = (name ? "Hi, it's " + name + "! " : "Hi! ") + who + " coming over for the hot tub, " + arrivalText() + ".";
+      const note = noteInput.value.trim();
+      if (note) text += " " + note;
+      return text;
+    }
+
+    function updatePreview() {
+      peopleEl.textContent = people;
+      document.getElementById("people-word").textContent = people === 1 ? "person" : "people";
+      previewEl.textContent = message();
+    }
+
+    // iPhones and Android phones each want group texts written a little differently.
+    function smsLink(numbers, body) {
+      const text = encodeURIComponent(body);
+      if (isIOS) {
+        return numbers.length > 1
+          ? "sms:/open?addresses=" + numbers.join(",") + "&body=" + text
+          : "sms:" + numbers[0] + "&body=" + text;
+      }
+      return "sms:" + numbers.join(",") + "?body=" + text;
+    }
+
+    document.getElementById("coming-open").addEventListener("click", async () => {
+      try { nameInput.value = localStorage.getItem(NAME_KEY) || nameInput.value; } catch {}
+      document.getElementById("coming-warn").hidden = isReady;
+      document.getElementById("coming-desktop").hidden = isPhone;
+      altEl.hidden = true;
+      updatePreview();
+      comingDialog.showModal();
+      if (!hosts.length) {
+        await loadHosts();
+        if (hosts.length) {
+          document.getElementById("coming-send").textContent =
+            "Text " + hosts.map((h) => h.name).join(" & ");
+        }
+      }
+    });
+    document.getElementById("coming-close").addEventListener("click", () => comingDialog.close());
+    comingDialog.addEventListener("click", (e) => {
+      if (e.target === comingDialog) comingDialog.close();
+    });
+    document.getElementById("people-minus").addEventListener("click", () => { people = Math.max(1, people - 1); updatePreview(); });
+    document.getElementById("people-plus").addEventListener("click", () => { people = Math.min(20, people + 1); updatePreview(); });
+    document.getElementById("coming-form").addEventListener("input", updatePreview);
+
+    document.getElementById("coming-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!hosts.length) await loadHosts();
+      if (!hosts.length) {
+        altEl.textContent = "Texting isn't set up right now. Sorry!";
+        altEl.hidden = false;
+        return;
+      }
+      try { localStorage.setItem(NAME_KEY, nameInput.value.trim()); } catch {}
+      const body = message();
+
+      // In case the group text doesn't open, offer a text to each person.
+      altEl.replaceChildren(hosts.length > 1 ? "No group text? Text " : "Didn't open? Text ");
+      hosts.forEach((host, i) => {
+        if (i > 0) altEl.append(i === hosts.length - 1 ? " or " : ", ");
+        const link = document.createElement("a");
+        link.href = smsLink([host.phone], body);
+        link.textContent = host.name;
+        altEl.append(link);
+      });
+      altEl.append(" instead.");
+      altEl.hidden = false;
+
+      window.location.href = smsLink(hosts.map((h) => h.phone), body);
     });
 
     const saved = getPassword();

@@ -16,7 +16,8 @@ The whole site is one file: [`public/index.php`](public/index.php). It runs on a
    PASSWORD;
    ```
 5. For the fridge list, also fill in the two lines under **Fridge settings** (lines 9 and 13). See [The fridge](#the-fridge) below. You can skip this for now; the rest of the site works without it.
-6. Visit your site. It starts as **NOT READY**.
+6. For the **We're coming!** button, put your phone numbers on lines 17 and 18. See [We're coming!](#were-coming) below. Until you do, the button stays hidden.
+7. Visit your site. It starts as **NOT READY**.
 
 ## Changing the status
 
@@ -27,6 +28,29 @@ The whole site is one file: [`public/index.php`](public/index.php). It runs on a
 Your browser remembers the password, so next time the switch is already there. Everyone else only sees the status (open pages refresh every 15 seconds). The server rejects changes without the password.
 
 The status is saved to `status.json` next to `index.php`. PHP creates it the first time you flip the switch.
+
+## We're coming!
+
+A **We're coming!** button under the status lets friends tell you they're on their way. They enter their name, how many people are coming and how soon (15 minutes to 2 hours), plus an optional note. Tapping **Text** opens their phone's Messages app with a group text to you both, already written, e.g.:
+
+> Hi, it's Sarah! 3 of us are coming over for the hot tub, in about an hour (around 7:45 PM). Bringing chips & salsa
+
+They just tap send. It comes from their own number, so you can reply. If their phone doesn't open a group text, they get links to text each of you separately.
+
+### Setting it up
+
+In `index.php` on Bluehost, replace lines 17 and 18 with your names and numbers, one person per line, as `Name: number`:
+
+```php
+$HOST_PHONES = <<<'PHONES'
+Mike: 555-201-4477
+Jess: 555-201-9900
+PHONES;
+```
+
+Any format works for the number. 10-digit numbers are treated as US numbers. Add or remove lines for more or fewer people. Don't put your real numbers in GitHub; this repository is public.
+
+The numbers aren't written into the page itself, but the site has to give them to a friend's phone to start the text, so anyone visiting the site could find them.
 
 ## The fridge
 
