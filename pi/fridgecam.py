@@ -26,6 +26,14 @@ HERE = Path(__file__).resolve().parent
 PHOTO = HERE / "latest.jpg"
 STATE = HERE / "state.json"
 
+# Bluehost's firewall (ModSecurity) rejects requests that say they come from
+# "python-requests", so identify as a regular browser with a fridgecam tag.
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/131.0 Safari/537.36 fridgecam/1.0",
+    "Accept": "application/json, text/plain, */*",
+}
+
 log = logging.getLogger("fridgecam")
 
 
@@ -97,6 +105,7 @@ def send_photo(config, path):
                     url,
                     files={"photo": ("fridge.jpg", photo, "image/jpeg")},
                     data={"key": config.camera_key},
+                    headers=HEADERS,
                     timeout=180,
                 )
             try:
@@ -112,6 +121,10 @@ def send_photo(config, path):
             if response.status_code == 401:
                 log.error("The site rejected the camera password. Check camera_key in config.ini "
                           "matches line 13 of index.php.")
+                return False
+            if response.status_code in (403, 406):
+                log.error("Your web host's firewall blocked the photo (%d). Tell Claude this error.",
+                          response.status_code)
                 return False
             if response.status_code == 400:
                 log.error("The site couldn't use the photo: %s", body.get("error", response.text[:200]))
