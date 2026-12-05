@@ -26,13 +26,33 @@ HERE = Path(__file__).resolve().parent
 PHOTO = HERE / "latest.jpg"
 STATE = HERE / "state.json"
 
-# Bluehost's firewall (ModSecurity) rejects requests that say they come from
-# "python-requests", so identify as a regular browser with a fridgecam tag.
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                  "Chrome/131.0 Safari/537.36 fridgecam/1.0",
-    "Accept": "application/json, text/plain, */*",
-}
+# Bluehost's firewall (ModSecurity) answers 406 to uploads that don't look like
+# they come from a browser on the site, so send the headers a browser would.
+def browser_headers(site_url):
+    return {
+        "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                      "Chrome/131.0 Safari/537.36 fridgecam/1.0",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Origin": site_url,
+        "Referer": site_url + "/",
+    }
+
+
+def without_exif(data):
+    """Removes the camera's hidden details (EXIF and other metadata) from a JPEG."""
+    if data[:2] != b"\xff\xd8":
+        return data
+    out, i = bytearray(data[:2]), 2
+    while i + 4 <= len(data) and data[i] == 0xFF:
+        marker = data[i + 1]
+        if marker == 0xDA:  # start of the image itself
+            break
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        if not 0xE1 <= marker <= 0xEF:
+            out += data[i:i + 2 + length]
+        i += 2 + length
+    return bytes(out + data[i:])
 
 log = logging.getLogger("fridgecam")
 
@@ -98,16 +118,16 @@ class Fridge:
 def send_photo(config, path):
     """Sends a photo to the site. Returns True when the drink list was updated."""
     url = config.site_url + "/?api=fridge-photo"
+    photo = without_exif(Path(path).read_bytes())
     for attempt in range(1, 4):
         try:
-            with open(path, "rb") as photo:
-                response = requests.post(
-                    url,
-                    files={"photo": ("fridge.jpg", photo, "image/jpeg")},
-                    data={"key": config.camera_key},
-                    headers=HEADERS,
-                    timeout=180,
-                )
+            response = requests.post(
+                url,
+                files={"photo": ("fridge.jpg", photo, "image/jpeg")},
+                data={"key": config.camera_key},
+                headers=browser_headers(config.site_url),
+                timeout=180,
+            )
             try:
                 body = response.json()
             except ValueError:
