@@ -711,7 +711,7 @@ if (isset($_GET['api'])) {
       margin-bottom: 8px;
       padding: 0;
     }
-    .coming-form input[type=text] {
+    .coming-form input[type=text], .coming-form input[type=time] {
       width: 100%;
       font: inherit;
       font-size: 1rem;
@@ -721,6 +721,7 @@ if (isset($_GET['api'])) {
       border: 1px solid rgba(255,255,255,0.3);
       background: rgba(0,0,0,0.25);
     }
+    .coming-form input[type=time] { width: auto; margin-top: 10px; color-scheme: dark; }
     .coming-form input[type=text]::placeholder { color: rgba(255,255,255,0.5); }
     .stepper { display: flex; align-items: center; gap: 14px; }
     .stepper .icon-btn { width: 44px; height: 44px; font-size: 1.3rem; border-radius: 12px; }
@@ -806,7 +807,9 @@ if (isset($_GET['api'])) {
             <label><input type="radio" name="when" value="30" checked><span>30 min</span></label>
             <label><input type="radio" name="when" value="60"><span>1 hour</span></label>
             <label><input type="radio" name="when" value="120"><span>2 hours</span></label>
+            <label><input type="radio" name="when" value="time"><span>Pick a time</span></label>
           </div>
+          <input type="time" id="coming-time" aria-label="Arrival time" hidden>
         </fieldset>
 
         <div>
@@ -1227,8 +1230,26 @@ if (isset($_GET['api'])) {
       }
     }
 
+    const timeInput = document.getElementById("coming-time");
+
+    // The "Pick a time" box starts at an hour from now, rounded to the next quarter hour.
+    function suggestedTime() {
+      const t = new Date(Date.now() + 60 * 60000);
+      t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0);
+      return String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+    }
+
     function arrivalText() {
-      const minutes = +document.querySelector('input[name="when"]:checked').value;
+      const choice = document.querySelector('input[name="when"]:checked').value;
+      if (choice === "time") {
+        const [h, m] = (timeInput.value || suggestedTime()).split(":").map(Number);
+        const at = new Date();
+        at.setHours(h, m, 0, 0);
+        const clock = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        // A time that already passed today (by more than 30 minutes) means tomorrow.
+        return at.getTime() < Date.now() - 30 * 60000 ? "tomorrow around " + clock : "around " + clock;
+      }
+      const minutes = +choice;
       const at = new Date(Date.now() + minutes * 60000);
       at.setMinutes(Math.round(at.getMinutes() / 5) * 5, 0, 0);
       const clock = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -1284,6 +1305,12 @@ if (isset($_GET['api'])) {
     document.getElementById("people-minus").addEventListener("click", () => { people = Math.max(1, people - 1); updatePreview(); });
     document.getElementById("people-plus").addEventListener("click", () => { people = Math.min(20, people + 1); updatePreview(); });
     document.getElementById("coming-form").addEventListener("input", updatePreview);
+    document.getElementById("when").addEventListener("change", () => {
+      const picking = document.querySelector('input[name="when"]:checked').value === "time";
+      timeInput.hidden = !picking;
+      if (picking && !timeInput.value) timeInput.value = suggestedTime();
+      updatePreview();
+    });
 
     document.getElementById("coming-form").addEventListener("submit", async (e) => {
       e.preventDefault();
