@@ -15,7 +15,7 @@ KEY;
 // Who gets the "We're coming!" text. One person per line, as Name: phone number
 $HOST_PHONES = <<<'PHONES'
 Mike: your-number
-Your wife: her-number
+Katie: her-number
 PHONES;
 // =========================================================================
 $ADMIN_PASSWORD = trim($ADMIN_PASSWORD);
@@ -721,10 +721,21 @@ if (isset($_GET['api'])) {
       border: 1px solid rgba(255,255,255,0.3);
       background: rgba(0,0,0,0.25);
     }
-    .coming-form input[type=time] { width: auto; margin-top: 10px; color-scheme: dark; }
+    .coming-form input[type=time] { width: auto; min-width: 10em; font-size: 1.3rem; font-weight: 700; color-scheme: dark; }
+    .when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .chips-label { font-size: 0.8rem; opacity: 0.7; margin: 12px 0 6px; }
+    .chips button.chip {
+      font: inherit; color: #fff; cursor: pointer;
+      padding: 9px 14px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.08);
+      font-weight: 600; font-size: 0.95rem;
+    }
+    .chips button.chip.on { background: #fff; color: #1b2a4a; border-color: #fff; }
     .coming-form input[type=text]::placeholder { color: rgba(255,255,255,0.5); }
     .stepper { display: flex; align-items: center; gap: 14px; }
     .stepper .icon-btn { width: 44px; height: 44px; font-size: 1.3rem; border-radius: 12px; }
+    .stepper input { width: 3.2em; text-align: center; font: inherit; font-size: 1.6rem; font-weight: 800; color: #fff; padding: 4px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.25); -moz-appearance: textfield; }
+    .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     .stepper output { font-size: 1.6rem; font-weight: 800; min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
     .stepper span { opacity: 0.75; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -794,22 +805,24 @@ if (isset($_GET['api'])) {
           <legend>How many people?</legend>
           <div class="stepper">
             <button class="icon-btn" type="button" id="people-minus" aria-label="Fewer people">&minus;</button>
-            <output id="people" aria-live="polite">2</output>
+            <input type="number" id="people" value="2" min="1" max="30" inputmode="numeric" aria-label="Number of people">
             <button class="icon-btn" type="button" id="people-plus" aria-label="More people">+</button>
             <span id="people-word">people</span>
           </div>
         </fieldset>
 
         <fieldset>
-          <legend>When will you get here?</legend>
-          <div class="chips" id="when">
-            <label><input type="radio" name="when" value="15"><span>15 min</span></label>
-            <label><input type="radio" name="when" value="30" checked><span>30 min</span></label>
-            <label><input type="radio" name="when" value="60"><span>1 hour</span></label>
-            <label><input type="radio" name="when" value="120"><span>2 hours</span></label>
-            <label><input type="radio" name="when" value="time"><span>Pick a time</span></label>
+          <legend><label for="coming-time">What time will you get here?</label></legend>
+          <div class="when-row">
+            <input type="time" id="coming-time" required>
           </div>
-          <input type="time" id="coming-time" aria-label="Arrival time" hidden>
+          <div class="chips-label">Or tap one:</div>
+          <div class="chips" id="when">
+            <button type="button" class="chip" data-min="15">In 15 min</button>
+            <button type="button" class="chip" data-min="30">30 min</button>
+            <button type="button" class="chip" data-min="60">1 hour</button>
+            <button type="button" class="chip" data-min="120">2 hours</button>
+          </div>
         </fieldset>
 
         <div>
@@ -1232,29 +1245,29 @@ if (isset($_GET['api'])) {
 
     const timeInput = document.getElementById("coming-time");
 
-    // The "Pick a time" box starts at an hour from now, rounded to the next quarter hour.
-    function suggestedTime() {
-      const t = new Date(Date.now() + 60 * 60000);
-      t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0);
+    // "HH:MM" for a time this many minutes from now, rounded to 5 minutes.
+    function timeFromNow(minutes) {
+      const t = new Date(Date.now() + minutes * 60000);
+      t.setMinutes(Math.round(t.getMinutes() / 5) * 5, 0, 0);
       return String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
     }
 
     function arrivalText() {
-      const choice = document.querySelector('input[name="when"]:checked').value;
-      if (choice === "time") {
-        const [h, m] = (timeInput.value || suggestedTime()).split(":").map(Number);
-        const at = new Date();
-        at.setHours(h, m, 0, 0);
-        const clock = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-        // A time that already passed today (by more than 30 minutes) means tomorrow.
-        return at.getTime() < Date.now() - 30 * 60000 ? "tomorrow around " + clock : "around " + clock;
-      }
-      const minutes = +choice;
-      const at = new Date(Date.now() + minutes * 60000);
-      at.setMinutes(Math.round(at.getMinutes() / 5) * 5, 0, 0);
+      if (!timeInput.value) return "soon";
+      const [h, m] = timeInput.value.split(":").map(Number);
+      const at = new Date();
+      at.setHours(h, m, 0, 0);
+      // A time that already passed today (by more than 30 minutes) means tomorrow.
+      if (at.getTime() < Date.now() - 30 * 60000) at.setDate(at.getDate() + 1);
       const clock = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-      const span = minutes < 60 ? minutes + " minutes" : minutes === 60 ? "an hour" : minutes / 60 + " hours";
-      return "in about " + span + " (around " + clock + ")";
+      const mins = Math.round((at.getTime() - Date.now()) / 60000);
+      const tomorrow = at.getDate() !== new Date().getDate();
+      if (tomorrow) return "tomorrow around " + clock;
+      if (mins < 5) return "right about now (" + clock + ")";
+      if (mins > 180) return "around " + clock;
+      const span = mins < 60 ? Math.round(mins / 5) * 5 + " minutes"
+        : mins < 75 ? "an hour" : Math.round(mins / 30) / 2 + " hours";
+      return "around " + clock + " (in about " + span + ")";
     }
 
     function message() {
@@ -1267,7 +1280,6 @@ if (isset($_GET['api'])) {
     }
 
     function updatePreview() {
-      peopleEl.textContent = people;
       document.getElementById("people-word").textContent = people === 1 ? "person" : "people";
       previewEl.textContent = message();
     }
@@ -1288,6 +1300,10 @@ if (isset($_GET['api'])) {
       document.getElementById("coming-warn").hidden = isReady;
       document.getElementById("coming-desktop").hidden = isPhone;
       altEl.hidden = true;
+      if (!timeInput.value) {
+        timeInput.value = timeFromNow(30);
+        markChip(document.querySelector('#when .chip[data-min="30"]'));
+      }
       updatePreview();
       comingDialog.showModal();
       if (!hosts.length) {
@@ -1302,15 +1318,30 @@ if (isset($_GET['api'])) {
     comingDialog.addEventListener("click", (e) => {
       if (e.target === comingDialog) comingDialog.close();
     });
-    document.getElementById("people-minus").addEventListener("click", () => { people = Math.max(1, people - 1); updatePreview(); });
-    document.getElementById("people-plus").addEventListener("click", () => { people = Math.min(20, people + 1); updatePreview(); });
+    function setPeople(n) {
+      people = Math.max(1, Math.min(30, Math.round(n) || 1));
+      peopleEl.value = people;
+      updatePreview();
+    }
+    document.getElementById("people-minus").addEventListener("click", () => setPeople(people - 1));
+    document.getElementById("people-plus").addEventListener("click", () => setPeople(people + 1));
+    peopleEl.addEventListener("input", () => {
+      const n = parseInt(peopleEl.value, 10);
+      if (n >= 1) { people = Math.min(30, n); updatePreview(); }
+    });
+    peopleEl.addEventListener("change", () => setPeople(parseInt(peopleEl.value, 10)));
+    function markChip(btn) {
+      document.querySelectorAll("#when .chip").forEach((c) => c.classList.toggle("on", c === btn));
+    }
     document.getElementById("coming-form").addEventListener("input", updatePreview);
-    document.getElementById("when").addEventListener("change", () => {
-      const picking = document.querySelector('input[name="when"]:checked').value === "time";
-      timeInput.hidden = !picking;
-      if (picking && !timeInput.value) timeInput.value = suggestedTime();
+    document.getElementById("when").addEventListener("click", (e) => {
+      const btn = e.target.closest(".chip");
+      if (!btn) return;
+      timeInput.value = timeFromNow(+btn.dataset.min);
+      markChip(btn);
       updatePreview();
     });
+    timeInput.addEventListener("input", () => markChip(null));
 
     document.getElementById("coming-form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1333,9 +1364,14 @@ if (isset($_GET['api'])) {
         altEl.append(link);
       });
       altEl.append(" instead.");
-      altEl.hidden = false;
+      altEl.hidden = true;
 
+      // One group text to everyone. Only if Messages doesn't open (the page is
+      // still showing a few seconds later) offer the one-at-a-time links.
       window.location.href = smsLink(hosts.map((h) => h.phone), body);
+      setTimeout(() => {
+        if (document.visibilityState === "visible" && comingDialog.open) altEl.hidden = false;
+      }, 3000);
     });
 
     const saved = getPassword();
