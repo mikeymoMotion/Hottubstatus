@@ -81,7 +81,7 @@ class Config:
         if not self.site_url.startswith("http"):
             sys.exit("Set site_url in config.ini, e.g. https://ismikeshottubready.com")
         if not self.camera_key or self.camera_key == "your-camera-password":
-            sys.exit("Set camera_key in config.ini to the camera password from line 13 of index.php.")
+            sys.exit("Set camera_key in config.ini to the camera password ($DEVICE_KEY in hottub-settings.php on Bluehost).")
 
 
 class Fridge:
@@ -140,7 +140,7 @@ def send_photo(config, path):
                 return True
             if response.status_code == 401:
                 log.error("The site rejected the camera password. Check camera_key in config.ini "
-                          "matches line 13 of index.php.")
+                          "matches $DEVICE_KEY in hottub-settings.php.")
                 return False
             if response.status_code in (403, 406):
                 log.error("Your web host's firewall blocked the photo (%d). Tell Claude this error.",

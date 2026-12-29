@@ -1,28 +1,35 @@
 <?php
-// ===== Put your admin password on the line below (no quotes needed) =====
-$ADMIN_PASSWORD = <<<'PASSWORD'
-change-me
-PASSWORD;
-// ===== Fridge settings (see README) ======================================
-// Your Anthropic API key, used to count drinks in fridge photos:
-$ANTHROPIC_API_KEY = <<<'KEY'
-paste-your-anthropic-api-key-here
-KEY;
-// A second password, just for the fridge camera (the Raspberry Pi):
-$DEVICE_KEY = <<<'KEY'
-change-me-too
-KEY;
-// Who gets the "We're coming!" text. One person per line, as Name: phone number
-$HOST_PHONES = <<<'PHONES'
-Mike: your-number
-Katie: her-number
-PHONES;
-// =========================================================================
-$ADMIN_PASSWORD = trim($ADMIN_PASSWORD);
-$ANTHROPIC_API_KEY = trim($ANTHROPIC_API_KEY);
-$DEVICE_KEY = trim($DEVICE_KEY);
+// Your passwords, API key and phone numbers live in a separate settings file,
+// hottub-settings.php, kept in your Bluehost home folder (outside public_html),
+// so the web can never reach them and this file never needs editing.
+// See settings.example.php and the README.
+function findSettingsFile() {
+    $places = [];
+    if (preg_match('#^(.*?)/public_html(/|$)#', __DIR__, $m)) $places[] = $m[1];  // Bluehost home folder
+    if (function_exists('posix_getpwuid') && function_exists('posix_geteuid')) {
+        $me = @posix_getpwuid(posix_geteuid());
+        if (!empty($me['dir'])) $places[] = $me['dir'];
+    }
+    if (getenv('HOME')) $places[] = getenv('HOME');
+    $places[] = dirname(__DIR__);
+    foreach ($places as $dir) {
+        $file = rtrim($dir, '/') . '/hottub-settings.php';
+        if (is_file($file)) return $file;
+    }
+    return null;
+}
 
-// Turns the phone lines above into [{ name, phone }], skipping lines without a real number.
+$ADMIN_PASSWORD = $ANTHROPIC_API_KEY = $DEVICE_KEY = $HOST_PHONES = '';
+$SETTINGS_FILE = findSettingsFile();
+if ($SETTINGS_FILE) {
+    define('HOTTUB_SETTINGS', true);
+    require $SETTINGS_FILE;
+}
+$ADMIN_PASSWORD = trim((string)$ADMIN_PASSWORD);
+$ANTHROPIC_API_KEY = trim((string)$ANTHROPIC_API_KEY);
+$DEVICE_KEY = trim((string)$DEVICE_KEY);
+
+// Turns the phone lines in the settings file into [{ name, phone }], skipping lines without a real number.
 function hostPhones() {
     global $HOST_PHONES;
     $hosts = [];
@@ -290,7 +297,7 @@ if (isset($_GET['api'])) {
             respond(401, ['error' => 'unauthorized']);
         }
         if ($ANTHROPIC_API_KEY === '' || $ANTHROPIC_API_KEY === 'paste-your-anthropic-api-key-here') {
-            respond(500, ['error' => 'Add your Anthropic API key to index.php first.']);
+            respond(500, ['error' => 'Add your Anthropic API key to hottub-settings.php first.']);
         }
         $upload = $_FILES['photo'] ?? null;
         if (!$upload || $upload['error'] !== UPLOAD_ERR_OK) {
@@ -319,6 +326,10 @@ if (isset($_GET['api'])) {
 
     $body = json_decode(file_get_contents('php://input'), true) ?: [];
     $given = (string)($body['password'] ?? '');
+
+    if (!$SETTINGS_FILE) {
+        respond(503, ['error' => 'no-settings']);
+    }
 
     if (!isAdmin($given)) {
         respond(401, ['error' => 'unauthorized']);
@@ -932,6 +943,7 @@ if (isset($_GET['api'])) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "login", password: pw }),
       });
+      if (res.status === 503) return "no-settings";
       if (!res.ok) return false;
       setPassword(pw);
       document.body.classList.add("admin-on");
@@ -951,9 +963,10 @@ if (isset($_GET['api'])) {
 
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!(await login(passwordInput.value))) {
+      const result = await login(passwordInput.value);
+      if (result !== true) {
         passwordInput.value = "";
-        passwordInput.placeholder = "Wrong password";
+        passwordInput.placeholder = result === "no-settings" ? "Settings file not found" : "Wrong password";
       }
     });
 

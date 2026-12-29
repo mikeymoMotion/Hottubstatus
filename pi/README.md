@@ -33,7 +33,7 @@ cd ~/Hottubstatus/pi
 nano config.ini
 ```
 
-In `config.ini`, set `camera_key` to the camera password from line 13 of `index.php` on Bluehost. Save with Ctrl+O, Enter, then Ctrl+X.
+In `config.ini`, set `camera_key` to the camera password (`$DEVICE_KEY` in `hottub-settings.php` on Bluehost). Save with Ctrl+O, Enter, then Ctrl+X.
 
 ## 3. Test at your desk
 
